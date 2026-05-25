@@ -42,6 +42,7 @@ function localLoggerPlugin(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: './',
   plugins: [
     openPromptAnnotations(),
     tailwindcss(),

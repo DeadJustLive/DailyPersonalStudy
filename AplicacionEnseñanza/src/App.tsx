@@ -1,7 +1,7 @@
 // @use(kind, compose)
 // @kind(page)
 // @compose(FloatingNavbar, ActiveMission, RoadmapView, SubjectsView, SettingsView)
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import { FloatingNavbar, type ViewId } from './components/FloatingNavbar';
 import { ActiveMission } from './components/ActiveMission';
 import { ProfileView } from './components/ProfileView';
@@ -17,6 +17,7 @@ import { useAILogger } from './hooks/useAILogger';
 import { useGameState } from './context/GameStateContext';
 import { useVault } from './context/VaultContext';
 import { FloatingTools } from './components/FloatingTools';
+import { notificationService, MOTIVATIONAL_MESSAGES } from './services/notificationService';
 
 function App() {
   const { vaultPath, setVaultPath } = useVault();
@@ -24,6 +25,24 @@ function App() {
   const { logEvent } = useAILogger();
   const [activeView, setActiveView] = useState<ViewId>('home');
   const [isNavOpen, setIsNavOpen] = useState(false);
+  const [showDailyLore, setShowDailyLore] = useState(false);
+  const [dailyQuote, setDailyQuote] = useState('');
+
+  useEffect(() => {
+    if (vaultPath && !isGameStateLoading) {
+      notificationService.startDailyCheck(gameState);
+
+      const todayStr = new Date().toLocaleDateString();
+      const lastLore = localStorage.getItem('opl_last_lore_date');
+      if (lastLore !== todayStr) {
+        const quote = MOTIVATIONAL_MESSAGES[Math.floor(Math.random() * MOTIVATIONAL_MESSAGES.length)];
+        setDailyQuote(quote);
+        setShowDailyLore(true);
+        localStorage.setItem('opl_last_lore_date', todayStr);
+      }
+    }
+  }, [vaultPath, isGameStateLoading, gameState]);
+
   const activeMission = useMemo(() => {
     const currentRoadmap = gameState.roadmaps[gameState.activeSubjectId] || [];
     for (const level of currentRoadmap) {
@@ -75,8 +94,8 @@ function App() {
 
   const renderView = () => {
     switch (activeView) {
-      case 'home': return <HomeView />;
-      case 'profile': return <ProfileView gameState={gameState} />;
+      case 'home': return <HomeView onNavigate={handleNavigate} />;
+      case 'profile': return <ProfileView gameState={gameState} setGameState={setGameState} />;
       case 'roadmap': return <RoadmapView gameState={gameState} onSelectNode={handleSelectNode} />;
       case 'mission': return <ActiveMission mission={activeMission} />;
       case 'review': return <ReviewView />;
@@ -108,6 +127,29 @@ function App() {
       <div className="w-full h-full overflow-y-auto pb-24 md:pb-6 pt-6">
         {renderView()}
       </div>
+
+
+      {showDailyLore && (
+        <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#2a241f] border-2 border-[#8b6b4a] max-w-lg w-full p-8 rounded shadow-[0_0_50px_rgba(212,175,55,0.15)] font-serif relative">
+            <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-transparent via-[#d4af37] to-transparent opacity-50" />
+            <h2 className="text-3xl text-[#d4af37] mb-6 text-center font-bold tracking-wider">Pregón del Oráculo</h2>
+            
+            <div className="space-y-4 text-[#e0d0c0] leading-relaxed text-center italic text-lg">
+              "{dailyQuote}"
+            </div>
+
+            <div className="mt-8 flex justify-center">
+              <button
+                onClick={() => setShowDailyLore(false)}
+                className="bg-gradient-to-r from-[#8b6b4a] to-[#6b4a2a] text-[#f5ebd9] px-8 py-3 rounded hover:from-[#a07f5a] hover:to-[#8b6b4a] transition-all font-bold shadow-lg border border-[#d4af37]/30"
+              >
+                Aceptar la Sabiduría
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {activeView !== 'oracle' && (
         <>

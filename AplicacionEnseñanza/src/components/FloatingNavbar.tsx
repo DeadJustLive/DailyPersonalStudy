@@ -22,8 +22,6 @@ const navItems: NavItem[] = [
   { id: 'home', icon: '🏠', label: 'Inicio' },
   { id: 'profile', icon: '👤', label: 'Perfil' },
   { id: 'mission', icon: '⚡', label: 'Misión' },
-  { id: 'review', icon: '⚔️', label: 'Repaso' },
-  { id: 'oracle', icon: '🔮', label: 'Oráculo' },
   { id: 'subjects', icon: '📚', label: 'Materias' },
   { id: 'settings', icon: '⚙️', label: 'Config' },
 ];
@@ -47,7 +45,7 @@ export const FloatingNavbar: React.FC<FloatingNavbarProps> = ({ activeView, onNa
   const horizontalPosClass = isLeftyMode ? 'left-6' : 'right-6';
 
   return (
-    <div className={`fixed bottom-6 ${horizontalPosClass} z-50 flex flex-col ${isLeftyMode ? 'items-start' : 'items-end'} gap-4 pointer-events-none`}>
+    <div className={`fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] ${horizontalPosClass} z-50 flex flex-col ${isLeftyMode ? 'items-start' : 'items-end'} gap-4 pointer-events-none`}>
       {/* Menú Desplegable (Vertical) */}
       <div 
         className={`flex flex-col gap-2 transition-all duration-300 origin-bottom ${

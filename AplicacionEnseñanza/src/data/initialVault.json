@@ -1,0 +1,146 @@
+[
+  {
+    "id": "opl-index",
+    "title": "INDEX",
+    "content": "# 📚 Índice General de Conocimiento — OPL\n\n_Biblioteca personal de conocimiento. Actualizado automáticamente al cerrar proyectos._\n\n## Dominios\n| Dominio | Documentos | Última actualización |\n|---------|-----------|---------------------|\n| programming | _pendiente_ | — |\n| payments | _pendiente_ | — |\n| qa | _pendiente_ | — |\n| frontend | _pendiente_ | — |\n| backend | 1 | hoy |\n| accessibility | _pendiente_ | — |\n| algorithms | _pendiente_ | — |\n| fundamentals | _pendiente_ | — |\n| architecture | _pendiente_ | — |\n\n## Proyectos (Aprendizajes)\n| Proyecto | Decisiones | Errores | Patrones | Estado |\n|----------|-----------|---------|----------|--------|\n| — | — | — | — | — |\n\n## Cómo navegar\n- `opl index` → Ver este índice\n- `opl index <dominio>` → Ver documentos del dominio\n- `opl search <consulta>` → Buscar en todos los documentos\n- `opl read <dominio>/<id>` → Leer un documento específico\n\n_Generado por OPL — openPrompt-Lang_\n",
+    "tags": [
+      "opl",
+      "global",
+      "root"
+    ],
+    "createdAt": "2026-05-25T05:28:21.233Z",
+    "lastModified": "2026-05-25T05:28:21.233Z"
+  },
+  {
+    "id": "opl-domains-accessibility-index",
+    "title": "domains/accessibility - INDEX",
+    "content": "# ♿ accessibility\n\n_Subíndice del dominio accessibility._\n\n## Documentos\n| Documento | Temas | Última actualización |\n|-----------|-------|---------------------|\n| — | — | — |\n\n## Cómo usar\n- `opl index accessibility` → Ver este subíndice\n- `opl read accessibility/<id>` → Leer un documento\n",
+    "tags": [
+      "opl",
+      "global",
+      "domains/accessibility"
+    ],
+    "createdAt": "2026-05-25T05:28:21.233Z",
+    "lastModified": "2026-05-25T05:28:21.233Z"
+  },
+  {
+    "id": "opl-domains-algorithms-index",
+    "title": "domains/algorithms - INDEX",
+    "content": "# 🧮 algorithms\n\n_Subíndice del dominio algorithms._\n\n## Documentos\n| Documento | Temas | Última actualización |\n|-----------|-------|---------------------|\n| — | — | — |\n\n## Cómo usar\n- `opl index algorithms` → Ver este subíndice\n- `opl read algorithms/<id>` → Leer un documento\n",
+    "tags": [
+      "opl",
+      "global",
+      "domains/algorithms"
+    ],
+    "createdAt": "2026-05-25T05:28:21.233Z",
+    "lastModified": "2026-05-25T05:28:21.233Z"
+  },
+  {
+    "id": "opl-domains-architecture-index",
+    "title": "domains/architecture - INDEX",
+    "content": "# 🏗️ architecture\n\n_Subíndice del dominio architecture._\n\n## Documentos\n| Documento | Temas | Última actualización |\n|-----------|-------|---------------------|\n| — | — | — |\n\n## Cómo usar\n- `opl index architecture` → Ver este subíndice\n- `opl read architecture/<id>` → Leer un documento\n",
+    "tags": [
+      "opl",
+      "global",
+      "domains/architecture"
+    ],
+    "createdAt": "2026-05-25T05:28:21.233Z",
+    "lastModified": "2026-05-25T05:28:21.233Z"
+  },
+  {
+    "id": "opl-domains-backend-index",
+    "title": "domains/backend - INDEX",
+    "content": "# 🖥️ backend\n\n_Subíndice del dominio backend._\n\n## Documentos\n| Documento | Temas | Última actualización |\n|-----------|-------|---------------------|\n| — | — | — |\n\n## Cómo usar\n- `opl index backend` → Ver este subíndice\n- `opl read backend/<id>` → Leer un documento\n",
+    "tags": [
+      "opl",
+      "global",
+      "domains/backend"
+    ],
+    "createdAt": "2026-05-25T05:28:21.233Z",
+    "lastModified": "2026-05-25T05:28:21.233Z"
+  },
+  {
+    "id": "opl-domains-backend-sql-language-reference",
+    "title": "domains/backend - sql-language-reference",
+    "content": "# Oracle Database SQL Language Reference\n\nEste documento es una referencia completa del lenguaje SQL de Oracle Database. Contiene la especificación de tipos de datos, funciones, operadores, sentencias y elementos del lenguaje SQL.\n\n**Ubicación del archivo original:**\n`~/.opl/knowledge/domains/backend/sql-language-reference.pdf`\n\n**Temas principales cubiertos:**\n- Historia y estándares de SQL\n- Elementos básicos de Oracle SQL (Tipos de datos: Numéricos, Carácter, Datetime, XML, Spatial, etc.)\n- Reglas de conversión de datos (Implícita y Explícita)\n- Literales, Modelos de Formato (Number, Datetime, XML)\n- Manejo de Nulos (Nulls)\n- Comentarios y Hints en SQL\n\nEste documento ha sido ingresado al sistema de conocimiento general.\n",
+    "tags": [
+      "opl",
+      "global",
+      "domains/backend"
+    ],
+    "createdAt": "2026-05-25T05:28:21.233Z",
+    "lastModified": "2026-05-25T05:28:21.233Z"
+  },
+  {
+    "id": "opl-domains-frontend-index",
+    "title": "domains/frontend - INDEX",
+    "content": "# 🎨 frontend\n\n_Subíndice del dominio frontend._\n\n## Documentos\n| Documento | Temas | Última actualización |\n|-----------|-------|---------------------|\n| — | — | — |\n\n## Cómo usar\n- `opl index frontend` → Ver este subíndice\n- `opl read frontend/<id>` → Leer un documento\n",
+    "tags": [
+      "opl",
+      "global",
+      "domains/frontend"
+    ],
+    "createdAt": "2026-05-25T05:28:21.233Z",
+    "lastModified": "2026-05-25T05:28:21.233Z"
+  },
+  {
+    "id": "opl-domains-fundamentals-index",
+    "title": "domains/fundamentals - INDEX",
+    "content": "# 📐 fundamentals\n\n_Subíndice del dominio fundamentals._\n\n## Documentos\n| Documento | Temas | Última actualización |\n|-----------|-------|---------------------|\n| — | — | — |\n\n## Cómo usar\n- `opl index fundamentals` → Ver este subíndice\n- `opl read fundamentals/<id>` → Leer un documento\n",
+    "tags": [
+      "opl",
+      "global",
+      "domains/fundamentals"
+    ],
+    "createdAt": "2026-05-25T05:28:21.233Z",
+    "lastModified": "2026-05-25T05:28:21.233Z"
+  },
+  {
+    "id": "opl-domains-payments-index",
+    "title": "domains/payments - INDEX",
+    "content": "# 💳 payments\n\n_Subíndice del dominio payments._\n\n## Documentos\n| Documento | Temas | Última actualización |\n|-----------|-------|---------------------|\n| — | — | — |\n\n## Cómo usar\n- `opl index payments` → Ver este subíndice\n- `opl read payments/<id>` → Leer un documento\n",
+    "tags": [
+      "opl",
+      "global",
+      "domains/payments"
+    ],
+    "createdAt": "2026-05-25T05:28:21.233Z",
+    "lastModified": "2026-05-25T05:28:21.233Z"
+  },
+  {
+    "id": "opl-domains-programming-index",
+    "title": "domains/programming - INDEX",
+    "content": "# 💻 programming\n\n_Subíndice del dominio programming._\n\n## Documentos\n| Documento | Temas | Última actualización |\n|-----------|-------|---------------------|\n| — | — | — |\n\n## Cómo usar\n- `opl index programming` → Ver este subíndice\n- `opl read programming/<id>` → Leer un documento\n",
+    "tags": [
+      "opl",
+      "global",
+      "domains/programming"
+    ],
+    "createdAt": "2026-05-25T05:28:21.233Z",
+    "lastModified": "2026-05-25T05:28:21.233Z"
+  },
+  {
+    "id": "opl-domains-qa-index",
+    "title": "domains/qa - INDEX",
+    "content": "# 🧪 qa\n\n_Subíndice del dominio qa._\n\n## Documentos\n| Documento | Temas | Última actualización |\n|-----------|-------|---------------------|\n| — | — | — |\n\n## Cómo usar\n- `opl index qa` → Ver este subíndice\n- `opl read qa/<id>` → Leer un documento\n",
+    "tags": [
+      "opl",
+      "global",
+      "domains/qa"
+    ],
+    "createdAt": "2026-05-25T05:28:21.233Z",
+    "lastModified": "2026-05-25T05:28:21.233Z"
+  },
+  {
+    "id": "opl-projects-readme",
+    "title": "projects - README",
+    "content": "# Proyectos\n\n_Cada proyecto cerrado con `opl project close` genera una carpeta aquí con aprendizajes._\n\n## Estructura\n```\n<proyecto>/\n├── INDEX.md              ← Índice del proyecto\n├── decisions-log.md      ← Decisiones tomadas\n├── learnings/            ← Errores y soluciones aprendidas\n└── patterns.md           ← Patrones identificados\n```\n",
+    "tags": [
+      "opl",
+      "global",
+      "projects"
+    ],
+    "createdAt": "2026-05-25T05:28:21.233Z",
+    "lastModified": "2026-05-25T05:28:21.233Z"
+  }
+]

@@ -6,9 +6,10 @@ import type { GameState } from '../data/gameState';
 
 interface ProfileViewProps {
   gameState: GameState;
+  setGameState: React.Dispatch<React.SetStateAction<GameState>>;
 }
 
-export const ProfileView: React.FC<ProfileViewProps> = ({ gameState }) => {
+export const ProfileView: React.FC<ProfileViewProps> = ({ gameState, setGameState }) => {
   const { player, achievements } = gameState;
   const xpPercentage = (player.xp / player.nextLevelXp) * 100;
   
@@ -18,18 +19,26 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ gameState }) => {
   const [avatarUrl, setAvatarUrl] = useState(player.avatarUrl);
 
   const handleSave = () => {
-    // In a real app, this would update the global state or backend
-    player.username = username;
-    player.age = age;
-    player.avatarUrl = avatarUrl;
+    setGameState(prev => ({
+      ...prev,
+      player: {
+        ...prev.player,
+        username,
+        age,
+        avatarUrl,
+      }
+    }));
     setIsEditing(false);
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const url = URL.createObjectURL(file);
-      setAvatarUrl(url);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setAvatarUrl(reader.result as string);
+      };
+      reader.readAsDataURL(file);
     }
   };
 
@@ -106,16 +115,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ gameState }) => {
 
       {/* Achievements */}
       <div className="glass-panel p-6">
-        <h3 className="mb-4 text-text-light text-lg">Logros Desbloqueados</h3>
+        <h3 className="mb-4 text-text-light text-lg">Logros</h3>
         <div className="flex gap-3 flex-wrap">
-          {achievements.filter(a => a.unlocked).map(a => (
+          {achievements.map(a => (
             <div
               key={a.id}
               title={a.description}
-              className="bg-white/5 p-3 rounded-lg cursor-help text-sm flex items-center gap-2 hover:bg-white/10 transition-colors border border-transparent hover:border-primary-dim/30"
+              className={`p-3 rounded-lg cursor-help text-sm flex items-center gap-2 transition-colors border ${
+                a.unlocked 
+                  ? 'bg-white/5 hover:bg-white/10 border-transparent hover:border-primary-dim/30' 
+                  : 'bg-white/2 border-white/5 opacity-40'
+              }`}
             >
               <span className="text-2xl">{a.icon}</span>
               <span className="font-medium text-text-light">{a.title}</span>
+              {!a.unlocked && <span className="text-xs text-primary-dim">🔒</span>}
             </div>
           ))}
         </div>

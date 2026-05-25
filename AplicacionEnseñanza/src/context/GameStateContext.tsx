@@ -3,6 +3,8 @@
 // @deps(React, Tauri FS, VaultContext, GameState)
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { readTextFile, writeTextFile, exists } from '@tauri-apps/plugin-fs';
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { Capacitor } from '@capacitor/core';
 import { useVault } from './VaultContext';
 import { gameState as initialDefaultGameState } from '../data/gameState';
 import type { GameState } from '../data/gameState';
@@ -20,11 +22,19 @@ export const GameStateProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [gameState, setGameState] = useState<GameState>(initialDefaultGameState);
   const [isGameStateLoading, setIsGameStateLoading] = useState(true);
 
+  const getMobileDir = () => {
+    if (vaultPath && vaultPath.startsWith('documents://')) {
+      return vaultPath.replace('documents://', '');
+    }
+    return 'EstudioOPL'; // fallback
+  };
+
   // Load from FS or LocalStorage
   useEffect(() => {
     const loadState = async () => {
       setIsGameStateLoading(true);
-      if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__ && vaultPath) {
+      try {
+        if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__ && vaultPath) {
         try {
           const statePath = `${vaultPath}/gamestate.json`;
           if (await exists(statePath)) {
@@ -48,53 +58,90 @@ export const GameStateProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
             setGameState({ ...initialDefaultGameState, ...parsed, roadmaps: { ...initialDefaultGameState.roadmaps, ...parsed.roadmaps } });
           } else {
-            // First time, write default state
-            await writeTextFile(statePath, JSON.stringify(initialDefaultGameState, null, 2));
-            setGameState(initialDefaultGameState);
+            // First time, preserve current state (may contain wizard data)
+            setGameState(prev => {
+              writeTextFile(statePath, JSON.stringify(prev, null, 2)).catch(console.error);
+              return prev;
+            });
           }
-        } catch (error) {
-          console.error('Failed to load gamestate from FS:', error);
-        }
-      } else {
-        // Fallback Web Logic
-        const saved = localStorage.getItem('opl_gamestate');
-        if (saved) {
+          } catch (error) {
+            console.error('Failed to load gamestate from Tauri FS:', error);
+          }
+        } else if (Capacitor.isNativePlatform() && vaultPath) {
           try {
-            const parsed = JSON.parse(saved);
+            const result = await Filesystem.readFile({
+              path: `${getMobileDir()}/gamestate.json`,
+              directory: Directory.Documents,
+              encoding: Encoding.UTF8,
+            });
+            const parsed = JSON.parse(result.data as string);
             
             // Migration script for old schema
             if (!parsed.roadmaps && parsed.roadmap) {
-              parsed.roadmaps = {
-                'sql': parsed.roadmap,
-                'rust': parsed.roadmap // User reported they only see rust! That means they generated Rust and overwrote the roadmap. Let's map it to 'rust' if they had changed it, but actually, just mapping whatever they had to 'rust' and 'sql' is safer. Wait, if they generated rust, the levels will have Rust titles.
-              };
-              // Determine if it was rust or sql
               const isRust = parsed.roadmap[0]?.title?.toLowerCase().includes('rust');
-              if (isRust) {
-                parsed.roadmaps = { 'rust': parsed.roadmap };
-                parsed.activeSubjectId = 'rust';
-              } else {
-                parsed.roadmaps = { 'sql': parsed.roadmap };
-                parsed.activeSubjectId = 'sql';
-              }
+              parsed.roadmaps = isRust ? { 'rust': parsed.roadmap } : { 'sql': parsed.roadmap };
+              parsed.activeSubjectId = isRust ? 'rust' : 'sql';
               delete parsed.roadmap;
             }
             if (!parsed.activeSubjectId) {
               parsed.activeSubjectId = Object.keys(parsed.roadmaps || {})[0] || 'sql';
             }
-
-            // Fallback: If they migrated from a state where they overwrote SQL with Rust, restore SQL from default
             if (!parsed.roadmaps['sql']) {
               parsed.roadmaps['sql'] = initialDefaultGameState.roadmaps['sql'];
             }
-
             setGameState({ ...initialDefaultGameState, ...parsed, roadmaps: { ...initialDefaultGameState.roadmaps, ...parsed.roadmaps } });
           } catch (e) {
-            console.error('Failed to parse localstorage gamestate');
+            // First time, file doesn't exist
+            setGameState(prev => {
+              const saveInitial = async () => {
+                try {
+                  try {
+                    await Filesystem.readdir({ path: getMobileDir(), directory: Directory.Documents });
+                  } catch {
+                    await Filesystem.mkdir({ path: getMobileDir(), directory: Directory.Documents, recursive: true });
+                  }
+                  await Filesystem.writeFile({
+                    path: `${getMobileDir()}/gamestate.json`,
+                    data: JSON.stringify(prev, null, 2),
+                    directory: Directory.Documents,
+                    encoding: Encoding.UTF8,
+                  });
+                } catch (writeErr) {
+                  console.error('Failed to write initial gamestate:', writeErr);
+                }
+              };
+              saveInitial();
+              return prev;
+            });
+          }
+        } else {
+          // Fallback Web Logic
+          const saved = localStorage.getItem('opl_gamestate');
+          if (saved) {
+            try {
+              const parsed = JSON.parse(saved);
+              
+              if (!parsed.roadmaps && parsed.roadmap) {
+                const isRust = parsed.roadmap[0]?.title?.toLowerCase().includes('rust');
+                parsed.roadmaps = isRust ? { 'rust': parsed.roadmap } : { 'sql': parsed.roadmap };
+                parsed.activeSubjectId = isRust ? 'rust' : 'sql';
+                delete parsed.roadmap;
+              }
+              if (!parsed.activeSubjectId) {
+                parsed.activeSubjectId = Object.keys(parsed.roadmaps || {})[0] || 'sql';
+              }
+              if (!parsed.roadmaps['sql']) {
+                parsed.roadmaps['sql'] = initialDefaultGameState.roadmaps['sql'];
+              }
+              setGameState({ ...initialDefaultGameState, ...parsed, roadmaps: { ...initialDefaultGameState.roadmaps, ...parsed.roadmaps } });
+            } catch (e) {
+              console.error('Failed to parse localstorage gamestate');
+            }
           }
         }
+      } finally {
+        setIsGameStateLoading(false);
       }
-      setIsGameStateLoading(false);
     };
 
     loadState();
@@ -110,7 +157,18 @@ export const GameStateProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const statePath = `${vaultPath}/gamestate.json`;
           await writeTextFile(statePath, JSON.stringify(gameState, null, 2));
         } catch (error) {
-          console.error('Failed to save gamestate to FS:', error);
+          console.error('Failed to save gamestate to Tauri FS:', error);
+        }
+      } else if (Capacitor.isNativePlatform() && vaultPath) {
+        try {
+          await Filesystem.writeFile({
+            path: `${getMobileDir()}/gamestate.json`,
+            data: JSON.stringify(gameState, null, 2),
+            directory: Directory.Documents,
+            encoding: Encoding.UTF8,
+          });
+        } catch (error) {
+          console.error('Failed to save gamestate to Capacitor FS:', error);
         }
       } else {
         localStorage.setItem('opl_gamestate', JSON.stringify(gameState));

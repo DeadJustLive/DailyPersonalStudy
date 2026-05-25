@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.estudio.opl',
-  appName: 'AplicacionEnseñanza',
+  appName: 'Daily Personal Study',
   webDir: 'dist'
 };
 

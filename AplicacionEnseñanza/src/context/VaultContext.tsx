@@ -3,6 +3,10 @@
 // @props({})
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { readTextFile, writeTextFile, remove, readDir, exists, mkdir } from '@tauri-apps/plugin-fs';
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { Capacitor } from '@capacitor/core';
+import { USER_MANUAL_CONTENT } from '../data/userManual';
+import initialVault from '../data/initialVault.json';
 
 export interface VaultDocument {
   id: string;
@@ -13,12 +17,14 @@ export interface VaultDocument {
   uploadDate: string;
   isCore?: boolean; // Core documents cannot be deleted
   tags?: string[]; // Tags to easily filter subjects for AI review
+  embedding?: number[]; // Representación vectorial matemática del contexto
 }
 
 interface VaultContextType {
   documents: VaultDocument[];
   addDocument: (doc: Omit<VaultDocument, 'id' | 'uploadDate'>) => Promise<void>;
   removeDocument: (id: string) => Promise<void>;
+  updateDocument: (id: string, updates: Partial<VaultDocument>) => Promise<void>;
   vaultPath: string | null;
   setVaultPath: (path: string) => void;
   isLoading: boolean;
@@ -36,9 +42,17 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setVaultPathState(path);
   };
 
+  const getMobileDir = () => {
+    if (vaultPath && vaultPath.startsWith('documents://')) {
+      return vaultPath.replace('documents://', '');
+    }
+    return 'EstudioOPL'; // fallback
+  };
+
   useEffect(() => {
     const loadVault = async () => {
       setIsLoading(true);
+      let loadedDocs: VaultDocument[] = [];
       if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__ && vaultPath) {
         try {
           // Tauri File System Logic
@@ -47,7 +61,6 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
           
           const entries = await readDir(vaultPath);
-          const loadedDocs: VaultDocument[] = [];
           
           for (const entry of entries) {
             if (entry.isFile && entry.name.endsWith('.json')) {
@@ -60,15 +73,109 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               }
             }
           }
-          setDocuments(loadedDocs);
         } catch (error) {
           console.error('Failed to read native vault:', error);
+        }
+      } else if (Capacitor.isNativePlatform() && vaultPath) {
+        try {
+          const mobileDir = getMobileDir();
+          // Initialize vault directory if it doesn't exist
+          try {
+            await Filesystem.readdir({ path: mobileDir, directory: Directory.Documents });
+          } catch {
+            await Filesystem.mkdir({ path: mobileDir, directory: Directory.Documents, recursive: true });
+          }
+          
+          const dir = await Filesystem.readdir({ path: mobileDir, directory: Directory.Documents });
+          for (const file of dir.files) {
+            if (file.name.endsWith('.json')) {
+              try {
+                const content = await Filesystem.readFile({
+                  path: `${mobileDir}/${file.name}`,
+                  directory: Directory.Documents,
+                  encoding: Encoding.UTF8
+                });
+                const doc = JSON.parse(content.data as string) as VaultDocument;
+                loadedDocs.push(doc);
+              } catch (e) {
+                console.error(`Failed to parse doc ${file.name}`, e);
+              }
+            }
+          }
+
+          // TICKET-12.6: Inyectar bóveda inicial de OPL si está vacía
+          if (loadedDocs.length === 0 && initialVault && initialVault.length > 0) {
+            for (const doc of initialVault) {
+              const vaultDoc: VaultDocument = {
+                id: doc.id,
+                name: doc.title,
+                size: doc.content.length,
+                type: 'md',
+                content: doc.content,
+                uploadDate: doc.createdAt,
+                tags: doc.tags,
+                embedding: []
+              };
+              loadedDocs.push(vaultDoc);
+              await Filesystem.writeFile({
+                path: `${mobileDir}/${vaultDoc.id}.json`,
+                data: JSON.stringify(vaultDoc, null, 2),
+                directory: Directory.Documents,
+                encoding: Encoding.UTF8
+              }).catch(console.error);
+            }
+          }
+
+        } catch (error) {
+          console.error('Failed to read Capacitor vault:', error);
         }
       } else {
         // Fallback Web Logic
         const saved = localStorage.getItem('opl_vault');
-        setDocuments(saved ? JSON.parse(saved) : []);
+        loadedDocs = saved ? JSON.parse(saved) : [];
+        if (loadedDocs.length === 0 && initialVault && initialVault.length > 0) {
+          loadedDocs = initialVault.map(doc => ({
+            id: doc.id,
+            name: doc.title,
+            size: doc.content.length,
+            type: 'md',
+            content: doc.content,
+            uploadDate: doc.createdAt,
+            tags: doc.tags,
+            embedding: []
+          }));
+        }
       }
+
+      // TICKET-12.5: Inyectar manual core si no existe
+      if (!loadedDocs.some(d => d.id === 'core-manual')) {
+        const coreManual: VaultDocument = {
+          id: 'core-manual',
+          name: 'Manual del Hechicero',
+          size: USER_MANUAL_CONTENT.length,
+          type: 'core',
+          content: USER_MANUAL_CONTENT,
+          uploadDate: new Date().toISOString(),
+          isCore: true,
+          tags: ['manual', 'ayuda', 'tutorial'],
+          embedding: [] // Empieza sin embedding, se generará desde Ajustes
+        };
+        loadedDocs.push(coreManual);
+        
+        // Guardar persistente si estamos en Tauri
+        if (typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__ && vaultPath) {
+          writeTextFile(`${vaultPath}/core-manual.json`, JSON.stringify(coreManual, null, 2)).catch(console.error);
+        } else if (Capacitor.isNativePlatform() && vaultPath) {
+          Filesystem.writeFile({
+            path: `${getMobileDir()}/core-manual.json`,
+            data: JSON.stringify(coreManual, null, 2),
+            directory: Directory.Documents,
+            encoding: Encoding.UTF8
+          }).catch(console.error);
+        }
+      }
+
+      setDocuments(loadedDocs);
       setIsLoading(false);
     };
 
@@ -77,7 +184,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Sync to localStorage only if we are in Web fallback
   useEffect(() => {
-    if (!(typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__)) {
+    if (!(typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__) && !Capacitor.isNativePlatform()) {
       localStorage.setItem('opl_vault', JSON.stringify(documents));
     }
   }, [documents]);
@@ -98,6 +205,17 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } catch (error) {
         console.error('Failed to write doc to native FS:', error);
       }
+    } else if (Capacitor.isNativePlatform() && vaultPath) {
+      try {
+        await Filesystem.writeFile({
+          path: `${getMobileDir()}/${newDoc.id}.json`,
+          data: JSON.stringify(newDoc, null, 2),
+          directory: Directory.Documents,
+          encoding: Encoding.UTF8
+        });
+      } catch (error) {
+        console.error('Failed to write doc to Capacitor FS:', error);
+      }
     }
   };
 
@@ -112,11 +230,51 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } catch (error) {
         console.error('Failed to remove doc from native FS:', error);
       }
+    } else if (Capacitor.isNativePlatform() && vaultPath) {
+      try {
+        await Filesystem.deleteFile({
+          path: `${getMobileDir()}/${id}.json`,
+          directory: Directory.Documents
+        });
+      } catch (error) {
+        // Ignorar si el archivo no existe
+      }
+    }
+  };
+
+  const updateDocument = async (id: string, updates: Partial<VaultDocument>) => {
+    let updatedDoc: VaultDocument | null = null;
+    
+    setDocuments(prev => prev.map(d => {
+      if (d.id === id) {
+        updatedDoc = { ...d, ...updates };
+        return updatedDoc;
+      }
+      return d;
+    }));
+
+    if (updatedDoc && typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__ && vaultPath) {
+      try {
+        await writeTextFile(`${vaultPath}/${id}.json`, JSON.stringify(updatedDoc, null, 2));
+      } catch (error) {
+        console.error('Failed to update native FS:', error);
+      }
+    } else if (updatedDoc && Capacitor.isNativePlatform() && vaultPath) {
+      try {
+        await Filesystem.writeFile({
+          path: `${getMobileDir()}/${id}.json`,
+          data: JSON.stringify(updatedDoc, null, 2),
+          directory: Directory.Documents,
+          encoding: Encoding.UTF8
+        });
+      } catch (error) {
+        console.error('Failed to update Capacitor FS:', error);
+      }
     }
   };
 
   return (
-    <VaultContext.Provider value={{ documents, addDocument, removeDocument, vaultPath, setVaultPath, isLoading }}>
+    <VaultContext.Provider value={{ documents, addDocument, removeDocument, updateDocument, vaultPath, setVaultPath, isLoading }}>
       {children}
     </VaultContext.Provider>
   );

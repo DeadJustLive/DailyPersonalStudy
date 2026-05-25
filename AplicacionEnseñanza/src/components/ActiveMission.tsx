@@ -7,6 +7,7 @@ import { useAILogger } from '../hooks/useAILogger';
 import { useSubjectContext, type SubjectId } from '../hooks/useSubjectContext';
 import { useSettings } from '../context/SettingsContext';
 import { useGameState } from '../context/GameStateContext';
+import { useVault } from '../context/VaultContext';
 import { aiService } from '../services/aiService';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -47,6 +48,7 @@ export const ActiveMission: React.FC<ActiveMissionProps> = ({ mission: initialMi
   const activeModel = aiModels.find(m => m.isDefault)?.name || 'llama3';
   
   const { gameState, setGameState } = useGameState();
+  const { addDocument } = useVault();
   const { roadmaps, activeSubjectId } = gameState;
   const activeSubject = activeSubjectId;
   const { context } = useSubjectContext(activeSubject as SubjectId); 
@@ -61,74 +63,60 @@ export const ActiveMission: React.FC<ActiveMissionProps> = ({ mission: initialMi
   }));
 
   // UI States
+  const [messages, setMessages] = useState<{role: 'user'|'assistant', content: string}[]>([]);
+  const [inputMode, setInputMode] = useState<'chat'|'code'>('chat');
   const [isGenerating, setIsGenerating] = useState(false);
-  const [feedbackData, setFeedbackData] = useState<{text: string, isCorrect: boolean} | null>(null);
+  const [isSynthesizing, setIsSynthesizing] = useState(false);
 
   useEffect(() => {
     if (activeMission) {
       logEvent('MISSION_VIEW', `User is viewing mission: ${activeMission.title} (${activeMission.id})`);
       setSqlInput('');
-      setFeedbackData(null);
+      setMessages([]);
     }
   }, [activeMission, logEvent]);
 
-  const handleSubmitClick = async (isRequestingTask: boolean = false) => {
-    if ((!sqlInput.trim() && !isRequestingTask) || !activeMission) return;
+  const handleSubmitClick = async () => {
+    if (!sqlInput.trim() || !activeMission || isGenerating) return;
     
     setIsGenerating(true);
-    setFeedbackData(null);
-    logEvent('MISSION_SUBMIT', `Enviando código para misión: ${activeMission.id} (Pidiendo tarea: ${isRequestingTask})`);
+    const userMessageContent = inputMode === 'code' ? `\`\`\`sql\n${sqlInput}\n\`\`\`` : sqlInput;
+    const newMessages = [...messages, { role: 'user' as const, content: userMessageContent }];
+    setMessages(newMessages);
+    setSqlInput('');
+    logEvent('MISSION_SUBMIT', `Enviando mensaje/código para misión: ${activeMission.id}`);
 
-    const res = await aiService.generateFeedback({
-      systemPrompt: context,
-      schema: activeMission.schema,
-      taskDescription: activeMission.description,
-      userCode: isRequestingTask ? "" : sqlInput,
-      modelIdentifier: activeModel
-    });
+    const res = await aiService.evaluateMissionChat(
+      newMessages,
+      context,
+      activeMission.description,
+      activeMission.schema,
+      activeModel
+    );
 
-    setFeedbackData({ text: res.feedback, isCorrect: res.isCorrect });
-    logEvent('AI_RESPONSE', `Feedback recibido. ¿Correcto? ${res.isCorrect}`);
-
-    // Append AI response to mission description and update GameState
-    const newMessage = isRequestingTask 
-      ? `\n\n---\n**🤖 Oráculo (Nueva Tarea):**\n${res.feedback}`
-      : `\n\n---\n**🧑‍💻 Tú:**\n\`\`\`\n${sqlInput}\n\`\`\`\n\n**🤖 Oráculo (${res.isCorrect ? 'Misión Superada' : 'Feedback'}):**\n${res.feedback}`;
+    const updatedMessages = [...newMessages, { role: 'assistant' as const, content: res.feedback }];
     
-    const newDescription = (activeMission.description || "") + newMessage;
-
-    const updatedMission = { 
-      ...activeMission, 
-      description: newDescription,
-      completed: res.isCorrect ? true : activeMission.completed
-    };
-
-    setGameState(prev => {
-      const subjectId = prev.activeSubjectId;
-      const currentRoadmap = prev.roadmaps[subjectId] || [];
-      const newRoadmap = currentRoadmap.map(l => ({
-        ...l,
-        exercises: l.exercises.map(ex => {
-          if (ex.id === activeMission.id) {
-            return updatedMission;
-          }
-          return ex;
-        })
-      }));
-      return { 
-        ...prev, 
-        roadmaps: {
-          ...prev.roadmaps,
-          [subjectId]: newRoadmap
-        } 
+    if (res.isCorrect) {
+      // Marcar misión como completada en estado y en local
+      const updatedMission = { ...activeMission, completed: true };
+      setGameState(prev => {
+        const subjectId = prev.activeSubjectId;
+        const currentRoadmap = prev.roadmaps[subjectId] || [];
+        const newRoadmap = currentRoadmap.map(l => ({
+          ...l,
+          exercises: l.exercises.map(ex => ex.id === activeMission.id ? updatedMission : ex)
+        }));
+        return { ...prev, roadmaps: { ...prev.roadmaps, [subjectId]: newRoadmap } };
+      });
+      setActiveMission(updatedMission);
+      // Agregar un flag en el mensaje para identificar que es el de victoria
+      updatedMessages[updatedMessages.length - 1] = { 
+        role: 'assistant', 
+        content: res.feedback + '\n\n[VICTORY_FLAG]' 
       };
-    });
-
-    setActiveMission(updatedMission); // update local state safely outside updater
-    if (isRequestingTask || res.isCorrect) {
-      setSqlInput('');
     }
-    
+
+    setMessages(updatedMessages);
     setIsGenerating(false);
   };
 
@@ -154,7 +142,7 @@ export const ActiveMission: React.FC<ActiveMissionProps> = ({ mission: initialMi
                       key={m.id}
                       onClick={() => {
                         setActiveMission(m);
-                        setActiveSubject(subject.id as SubjectId);
+                        setGameState(prev => ({ ...prev, activeSubjectId: subject.id }));
                       }}
                       className={`text-sm cursor-pointer p-2 rounded transition-colors flex items-center justify-between ${
                         activeMission?.id === m.id 
@@ -277,66 +265,145 @@ export const ActiveMission: React.FC<ActiveMissionProps> = ({ mission: initialMi
                 )}
               </div>
 
-              {/* Terminal Section */}
-              <div className="flex-1 flex flex-col min-h-[300px]">
-                <h4 className="mb-2 text-primary-dim text-sm uppercase tracking-wide">Terminal Código</h4>
-                <textarea
-                  value={sqlInput}
-                  onChange={(e) => setSqlInput(e.target.value)}
-                  placeholder="Escribe tu sentencia SQL o código aquí..."
-                  disabled={isGenerating}
-                  className="flex-1 min-h-[200px] bg-[#1e1e1e] rounded-xl p-5 font-mono text-sm text-[#d4d4d4] border border-[#333] focus:border-primary-glow focus:ring-1 focus:ring-primary-glow outline-none resize-none disabled:opacity-50"
-                />
-                <div className="mt-4 flex justify-end gap-3">
-                  <button
-                    onClick={() => handleSubmitClick(true)}
-                    disabled={isGenerating}
-                    className="flex items-center gap-2 bg-[#2a1c11] text-[#f4e4bc] border border-[#8b5e34] px-4 py-2 rounded-lg font-bold hover:bg-[#3a2c21] transition-colors disabled:opacity-50"
-                    title="Solicita una nueva tarea o pista al Oráculo si no sabes cómo empezar"
-                  >
-                    <span>🔮</span> Pedir Desafío / Pista
-                  </button>
-                  <button
-                    onClick={() => handleSubmitClick(false)}
-                    disabled={!sqlInput.trim() || isGenerating}
-                    className="flex items-center gap-2 bg-primary-glow text-brand-bg px-6 py-2 rounded-lg font-bold disabled:opacity-50 transition-transform active:scale-95"
-                  >
-                    {isGenerating && <span className="inline-block w-4 h-4 border-2 border-brand-bg border-t-transparent rounded-full animate-spin"></span>}
-                    {isGenerating ? 'Evaluando...' : 'Ejecutar y Evaluar'}
-                  </button>
+              {/* Chat and Editor Section */}
+              <div className="flex-1 flex flex-col min-h-[450px] border border-cyan-900/50 rounded-xl overflow-hidden bg-[#0a0f18]/80 shadow-[inset_0_0_20px_rgba(8,145,178,0.1)]">
+                
+                {/* Chat Messages */}
+                <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
+                  {messages.length === 0 && (
+                    <div className="text-center text-cyan-600/50 mt-10 italic max-w-sm mx-auto">
+                      <p className="text-4xl mb-2">🔮</p>
+                      El Oráculo espera tu primer movimiento. Puedes enviar una consulta Socrática o directamente tu solución en código.
+                    </div>
+                  )}
+                  {messages.map((msg, i) => {
+                     const isVictory = msg.content.includes('[VICTORY_FLAG]');
+                     const cleanContent = msg.content.replace('[VICTORY_FLAG]', '').trim();
+                     return (
+                        <div key={i} className={`flex w-full ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                           <div className={`max-w-[85%] md:max-w-[70%] p-4 rounded-2xl leading-relaxed whitespace-pre-wrap ${
+                             msg.role === 'user'
+                               ? 'bg-gradient-to-br from-[#2a1c11] to-[#3a2c21] text-[#f4e4bc] border border-[#8b5e34] rounded-br-none shadow-lg'
+                               : isVictory 
+                                  ? 'bg-primary-glow/10 border-primary-glow text-cyan-100 rounded-bl-none shadow-[0_0_15px_rgba(8,145,178,0.2)]'
+                                  : 'bg-gradient-to-br from-cyan-950 to-blue-950 text-cyan-100 border border-cyan-800 rounded-bl-none shadow-[0_0_15px_rgba(8,145,178,0.2)]'
+                           }`}>
+                              {msg.role === 'assistant' && <span className="text-cyan-400 text-sm font-bold mr-2 block mb-2">{isVictory ? '✅ Misión Superada:' : '🔮 El Oráculo:'}</span>}
+                              <div className="markdown-body text-sm">
+                                <ReactMarkdown 
+                                  remarkPlugins={[remarkGfm, remarkMath]} 
+                                  rehypePlugins={[rehypeKatex]}
+                                  components={markdownComponents}
+                                >
+                                  {cleanContent}
+                                </ReactMarkdown>
+                              </div>
+
+                              {msg.role === 'assistant' && !isVictory && i === messages.length - 1 && (
+                                <div className="mt-4 pt-4 border-t border-accent-red/20 flex justify-end">
+                                  <button
+                                    onClick={() => {
+                                      const newError = {
+                                        id: `err-${Date.now()}`,
+                                        symptom: 'Intentos fallidos previos',
+                                        cause: 'Identificado por el Oráculo',
+                                        fix: cleanContent,
+                                        timestamp: new Date().toISOString()
+                                      };
+                                      setGameState(prev => ({
+                                        ...prev,
+                                        learnErrors: [...(prev.learnErrors || []), newError]
+                                      }));
+                                      alert('¡Cicatriz anotada en tu Libro de Errores! El Oráculo lo recordará.');
+                                    }}
+                                    className="text-xs bg-accent-red/20 text-accent-red px-4 py-2 rounded font-bold hover:bg-accent-red/30 transition-colors"
+                                  >
+                                    🩸 Anotar en Libro de Errores (Cicatriz)
+                                  </button>
+                                </div>
+                              )}
+
+                              {isVictory && i === messages.length - 1 && (
+                                <div className="mt-4 pt-4 border-t border-primary-glow/20 flex justify-end">
+                                  <button
+                                    onClick={async () => {
+                                      setIsSynthesizing(true);
+                                      // Obtener el último mensaje del usuario para usarlo como código exitoso
+                                      const userCode = messages[messages.length - 2]?.content || '';
+                                      const markdown = await aiService.synthesizeLearning(activeMission.description, userCode);
+                                      await addDocument({
+                                        name: `Misión: ${activeMission.title}`,
+                                        size: markdown.length,
+                                        type: 'synthesis',
+                                        content: markdown,
+                                        tags: ['apunte', 'auto-generado', activeSubject as string]
+                                      });
+                                      setIsSynthesizing(false);
+                                      alert('¡Aprendizaje sintetizado y guardado en tu Bóveda (Grimorio)!');
+                                    }}
+                                    disabled={isSynthesizing}
+                                    className="text-xs bg-primary-glow/20 text-primary-glow px-4 py-2 rounded font-bold hover:bg-primary-glow/30 transition-colors flex items-center gap-2"
+                                  >
+                                    {isSynthesizing ? '✨ Sintetizando...' : '✨ Sintetizar Aprendizaje al Grimorio'}
+                                  </button>
+                                </div>
+                              )}
+                           </div>
+                        </div>
+                     )
+                  })}
+                  {isGenerating && (
+                    <div className="flex w-full justify-start">
+                      <div className="max-w-[85%] p-4 rounded-2xl bg-cyan-950/50 border border-cyan-800 rounded-bl-none flex gap-2 items-center">
+                        <span className="text-cyan-400 text-lg">🔮</span>
+                        <div className="text-cyan-300 italic animate-pulse">Sondeando el éter...</div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Input Area */}
+                <div className="w-full bg-[#0a0f18]/90 border-t border-cyan-900/80 p-3 flex flex-col gap-2 shrink-0">
+                  <div className="flex justify-between items-center px-2">
+                    <div className="flex bg-cyan-950 rounded-lg p-1 border border-cyan-800">
+                      <button 
+                        onClick={() => setInputMode('chat')}
+                        className={`px-3 py-1 rounded text-sm font-bold transition-colors ${inputMode === 'chat' ? 'bg-cyan-700 text-white shadow-sm' : 'text-cyan-500 hover:text-cyan-300'}`}
+                      >
+                        💬 Conversar
+                      </button>
+                      <button 
+                        onClick={() => setInputMode('code')}
+                        className={`px-3 py-1 rounded text-sm font-bold transition-colors ${inputMode === 'code' ? 'bg-cyan-700 text-white shadow-sm' : 'text-cyan-500 hover:text-cyan-300'}`}
+                      >
+                        💻 Codear
+                      </button>
+                    </div>
+                    {activeMission.completed && (
+                      <span className="text-xs text-primary-glow font-bold uppercase">Misión Completada</span>
+                    )}
+                  </div>
+                  
+                  <div className="flex items-end gap-3">
+                    <textarea
+                      value={sqlInput}
+                      onChange={(e) => setSqlInput(e.target.value)}
+                      placeholder={inputMode === 'chat' ? "Escribe tu consulta Socrática... (Enter para nueva línea)" : "Escribe tu sentencia SQL o código..."}
+                      disabled={isGenerating || activeMission.completed}
+                      className={`flex-1 bg-[#1e1e1e] rounded-xl p-3 text-[#d4d4d4] border border-[#333] focus:border-primary-glow focus:ring-1 focus:ring-primary-glow outline-none resize-none disabled:opacity-50 transition-all ${
+                        inputMode === 'code' ? 'font-mono min-h-[120px]' : 'font-sans min-h-[50px] max-h-24'
+                      }`}
+                    />
+                    <button
+                      onClick={() => handleSubmitClick()}
+                      disabled={!sqlInput.trim() || isGenerating || activeMission.completed}
+                      className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-600 to-blue-700 text-white flex items-center justify-center font-bold text-xl shadow-[0_0_15px_rgba(8,145,178,0.4)] hover:shadow-[0_0_25px_rgba(8,145,178,0.6)] hover:scale-105 disabled:opacity-50 disabled:hover:scale-100 transition-all flex-shrink-0"
+                    >
+                      ✨
+                    </button>
+                  </div>
                 </div>
               </div>
-
-              {/* Console Results Section (Feedback IA) */}
-              {isGenerating ? (
-                <div className="mt-2 p-5 rounded-xl border border-primary-dim/30 bg-white/5 flex flex-col gap-3">
-                  <h4 className="text-sm uppercase tracking-wide font-bold text-primary-dim flex items-center gap-2">
-                    <span className="inline-block w-4 h-4 border-2 border-primary-glow border-t-transparent rounded-full animate-spin"></span>
-                    Analizando código con {activeModel}...
-                  </h4>
-                  <div className="space-y-2 mt-2">
-                    <div className="h-2 bg-primary-glow/20 rounded w-full animate-pulse"></div>
-                    <div className="h-2 bg-primary-glow/20 rounded w-5/6 animate-pulse" style={{ animationDelay: '150ms' }}></div>
-                    <div className="h-2 bg-primary-glow/20 rounded w-4/6 animate-pulse" style={{ animationDelay: '300ms' }}></div>
-                  </div>
-                </div>
-              ) : feedbackData ? (
-                <div className={`mt-2 p-5 rounded-xl border ${feedbackData.isCorrect ? 'bg-primary-glow/10 border-primary-glow' : 'bg-accent-red/10 border-accent-red'}`}>
-                  <h4 className={`mb-3 text-sm uppercase tracking-wide font-bold flex items-center gap-2 ${feedbackData.isCorrect ? 'text-primary-glow' : 'text-accent-red'}`}>
-                    <span>{feedbackData.isCorrect ? '✅' : '❌'}</span>
-                    {feedbackData.isCorrect ? 'Misión Superada' : 'Análisis del Game Master'}
-                  </h4>
-                  <div className="markdown-body">
-                    <ReactMarkdown 
-                      remarkPlugins={[remarkGfm, remarkMath]} 
-                      rehypePlugins={[rehypeKatex]}
-                      components={markdownComponents}
-                    >
-                      {feedbackData.text}
-                    </ReactMarkdown>
-                  </div>
-                </div>
-              ) : null}
             </div>
           </>
         )}

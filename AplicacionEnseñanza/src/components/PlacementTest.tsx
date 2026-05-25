@@ -7,9 +7,10 @@ type Difficulty = 'Basica' | 'Intermedia' | 'Avanzada';
 
 export const PlacementTest: React.FC<{
   subjectName: string;
+  isPrestige?: boolean;
   onComplete: (level: string, diagnosticText: string) => void;
   onCancel: () => void;
-}> = ({ subjectName, onComplete, onCancel }) => {
+}> = ({ subjectName, isPrestige, onComplete, onCancel }) => {
   const [testState, setTestState] = useState<TestState>('intro');
   const [difficulty, setDifficulty] = useState<Difficulty>('Basica');
   const [questionCount, setQuestionCount] = useState(1);
@@ -22,7 +23,7 @@ export const PlacementTest: React.FC<{
 
   const fetchQuestion = async (diff: Difficulty) => {
     setTestState('evaluating');
-    const q = await aiService.generateDiagnosticQuestion(subjectName, diff);
+    const q = await aiService.generateDiagnosticQuestion(subjectName, diff, isPrestige);
     setCurrentQuestion(q);
     setTestState('asking');
   };
@@ -91,9 +92,21 @@ export const PlacementTest: React.FC<{
             <span>⚔️</span> Prueba de Rango: {subjectName}
           </h2>
           {testState !== 'intro' && testState !== 'finished' && (
-            <span className="text-sm font-mono text-primary-dim border border-primary-dim/30 px-3 py-1 rounded-full">
-              {questionCount} / 5
-            </span>
+            <div className="flex flex-col items-center gap-1 bg-black/40 border border-brand-border px-4 py-2 rounded-lg shadow-[inset_0_0_10px_rgba(0,0,0,0.8)]">
+              <span className="text-[10px] uppercase font-bold text-primary-dim tracking-widest">Ronda</span>
+              <div className="flex gap-1.5">
+                {[1, 2, 3, 4, 5].map((q) => (
+                  <div 
+                    key={q} 
+                    className={`w-3 h-3 rotate-45 transition-all duration-300 ${
+                      q < questionCount ? 'bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)]' :
+                      q === questionCount ? 'bg-primary-glow shadow-[0_0_8px_rgba(74,222,128,0.8)] animate-pulse' :
+                      'bg-[#1a2332] border border-white/10'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
           )}
         </div>
 

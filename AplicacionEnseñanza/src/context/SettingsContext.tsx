@@ -29,49 +29,30 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   });
 
   const [aiModels, setAiModels] = useState<AIModel[]>(() => {
-    let initialModels: AIModel[] = [];
     const saved = localStorage.getItem('opl_ai_models');
     
     if (saved) {
       try {
-        initialModels = JSON.parse(saved);
-      } catch (e) {
-        initialModels = [];
-      }
-    }
-    
-    if (initialModels.length === 0) {
-      initialModels = [
-        { id: 'ollama-local', name: 'llama3', provider: 'Ollama', apiKey: '', isDefault: !import.meta.env.VITE_OPENROUTER_API_KEY }
-      ];
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      } catch (e) { /* ignore */ }
     }
 
+    // No default models — user configures during wizard or settings
+    const models: AIModel[] = [];
+
+    // Dev-only: inject from env var if present
     if (import.meta.env.VITE_OPENROUTER_API_KEY) {
-      const existingIndex = initialModels.findIndex(m => m.id === 'openrouter-env');
-      const targetModelName = import.meta.env.VITE_DEFAULT_MODEL || 'meta-llama/llama-3.3-70b-instruct:free';
-      
-      if (existingIndex >= 0) {
-        // Actualizar el modelo existente por si el nombre anterior fue deprecado (ej. 404 error)
-        initialModels[existingIndex] = {
-          ...initialModels[existingIndex],
-          name: targetModelName,
-          apiKey: import.meta.env.VITE_OPENROUTER_API_KEY
-        };
-      } else {
-        // Si no existe, inyectarlo
-        initialModels.push({
-          id: 'openrouter-env',
-          name: targetModelName,
-          provider: 'OpenRouter',
-          apiKey: import.meta.env.VITE_OPENROUTER_API_KEY,
-          isDefault: true
-        });
-        // Hacer que los demás no sean default
-        initialModels = initialModels.map(m => ({ ...m, isDefault: m.id === 'openrouter-env' }));
-      }
+      models.push({
+        id: 'openrouter-env',
+        name: import.meta.env.VITE_DEFAULT_MODEL || 'meta-llama/llama-3.3-70b-instruct:free',
+        provider: 'OpenRouter',
+        apiKey: import.meta.env.VITE_OPENROUTER_API_KEY,
+        isDefault: true
+      });
     }
 
-    return initialModels;
+    return models;
   });
 
   useEffect(() => {

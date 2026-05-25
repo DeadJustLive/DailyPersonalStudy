@@ -1,9 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useGameState } from '../context/GameStateContext';
 import { useVault } from '../context/VaultContext';
+import { type ViewId } from './FloatingNavbar';
+import { aiService, type PrestigeRecommendation } from '../services/aiService';
 
-export const HomeView: React.FC = () => {
-  const { gameState } = useGameState();
+interface HomeViewProps {
+  onNavigate?: (view: ViewId) => void;
+}
+
+export const HomeView: React.FC<HomeViewProps> = ({ onNavigate }) => {
+  const { gameState, setGameState } = useGameState();
   const { documents } = useVault();
   
   const { player, roadmaps, activeSubjectId, oracleContext } = gameState;
@@ -12,6 +18,53 @@ export const HomeView: React.FC = () => {
   const activeSubject = currentRoadmap.find(r => r.status === 'active')?.title || 'Ningún curso activo';
   
   const progressPercentage = Math.min(100, Math.round((player.xp / player.nextLevelXp) * 100));
+
+  const [isDetecting, setIsDetecting] = useState(false);
+  const [prestigeResult, setPrestigeResult] = useState<PrestigeRecommendation | 'none' | null>(null);
+
+  const handleDetectSynergies = async () => {
+    setIsDetecting(true);
+    
+    // Extraer materias completadas (simularemos que las activas también cuentan por ahora)
+    const completedSubjects = Object.keys(gameState.roadmaps);
+    if (completedSubjects.length === 0 && (gameState.customSubjects || []).length > 0) {
+      completedSubjects.push(...(gameState.customSubjects || []).map(s => s.name));
+    }
+    if (completedSubjects.length === 0) {
+      completedSubjects.push('SQL', 'React'); // Mock fallback for testing
+    }
+
+    const vaultTags = documents.map(d => d.tags).flat().filter(Boolean) as string[];
+    
+    const result = await aiService.evaluatePrestigeEligibility(completedSubjects, vaultTags);
+    
+    if (result.isEligible && result.name) {
+      // Registrar la materia si no existe ya
+      const newId = result.name.toLowerCase().replace(/[^a-z0-9]/g, '-');
+      const alreadyExists = (gameState.customSubjects || []).some(s => s.id === newId);
+      
+      if (!alreadyExists) {
+        setGameState(prev => ({
+          ...prev,
+          customSubjects: [
+            ...(prev.customSubjects || []),
+            {
+              id: newId,
+              name: result.name!,
+              icon: result.icon || '🌟',
+              context: result.context || 'Clase de prestigio desbloqueada.',
+              isPrestige: true
+            }
+          ]
+        }));
+      }
+      setPrestigeResult(result);
+    } else {
+      setPrestigeResult('none');
+    }
+    
+    setIsDetecting(false);
+  };
 
   return (
     <div className="flex flex-col gap-6 p-6 md:p-8 max-w-4xl mx-auto font-sans">
@@ -78,6 +131,45 @@ export const HomeView: React.FC = () => {
         </div>
       </div>
 
+      {/* Acciones Rápidas (Entrenamiento y Oráculo) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-2">
+        <button 
+          onClick={() => onNavigate && onNavigate('review')}
+          className="glass-panel p-6 flex flex-col items-center justify-center gap-3 border-2 border-dashed border-indigo-500/50 hover:border-indigo-400 hover:bg-white/5 transition-all text-center cursor-pointer group"
+        >
+          <span className="text-4xl group-hover:scale-110 transition-transform">⚔️</span>
+          <div>
+            <h3 className="font-bold text-lg text-indigo-300 uppercase tracking-wider">Sala de Entrenamiento</h3>
+            <p className="text-text-main text-sm mt-1">Repasa tus pergaminos y gana XP</p>
+          </div>
+        </button>
+
+        <button 
+          onClick={() => onNavigate && onNavigate('oracle')}
+          className="glass-panel p-6 flex flex-col items-center justify-center gap-3 border-2 border-dashed border-cyan-500/50 hover:border-cyan-400 hover:bg-white/5 transition-all text-center cursor-pointer group"
+        >
+          <span className="text-4xl group-hover:scale-110 transition-transform">🔮</span>
+          <div>
+            <h3 className="font-bold text-lg text-cyan-300 uppercase tracking-wider">Santuario del Oráculo</h3>
+            <p className="text-text-main text-sm mt-1">Consultas mágicas de conocimiento global</p>
+          </div>
+        </button>
+
+        <button 
+          onClick={handleDetectSynergies}
+          disabled={isDetecting}
+          className="glass-panel p-6 flex flex-col items-center justify-center gap-3 border-2 border-dashed border-amber-500/50 hover:border-amber-400 hover:bg-white/5 transition-all text-center cursor-pointer group disabled:opacity-50 md:col-span-2"
+        >
+          <span className={`text-4xl ${isDetecting ? 'animate-spin' : 'group-hover:scale-110 transition-transform'}`}>
+            {isDetecting ? '⏳' : '👁️'}
+          </span>
+          <div>
+            <h3 className="font-bold text-lg text-amber-300 uppercase tracking-wider">Buscar Sinergias</h3>
+            <p className="text-text-main text-sm mt-1">El Oráculo meditará sobre tu progreso para forjar Clases de Prestigio</p>
+          </div>
+        </button>
+      </div>
+
       {/* Oracle Context */}
       <div className="glass-panel p-6 border border-cyan-900/50 shadow-[0_0_20px_rgba(8,145,178,0.1)] relative">
         <div className="absolute top-4 right-4 text-3xl opacity-20">🔮</div>
@@ -91,6 +183,49 @@ export const HomeView: React.FC = () => {
           Perfil Psicomágico Condensado
         </p>
       </div>
+
+      {/* Modal Result */}
+      {prestigeResult && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className={`bg-brand-bg border ${prestigeResult !== 'none' ? 'border-cyan-400 shadow-[0_0_30px_rgba(34,211,238,0.2)]' : 'border-brand-border'} rounded-xl w-full max-w-md overflow-hidden flex flex-col relative`}>
+            {prestigeResult !== 'none' && (
+              <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-600"></div>
+            )}
+            
+            <div className="p-6 text-center">
+              <span className="text-6xl block mb-4">
+                {prestigeResult !== 'none' ? prestigeResult.icon || '🌌' : '👁️'}
+              </span>
+              <h3 className={`text-2xl font-bold mb-2 ${prestigeResult !== 'none' ? 'text-cyan-300' : 'text-text-light'}`}>
+                {prestigeResult !== 'none' ? '¡Clase de Prestigio Desbloqueada!' : 'Aún no estás listo'}
+              </h3>
+              
+              {prestigeResult !== 'none' ? (
+                <>
+                  <p className="text-white text-lg font-bold mb-2">{prestigeResult.name}</p>
+                  <p className="text-text-main text-sm italic border-l-2 border-cyan-800 bg-white/5 p-3 rounded">
+                    "{prestigeResult.context}"
+                  </p>
+                  <p className="text-primary-glow text-xs mt-4 uppercase tracking-widest font-bold">Revisa el estante de Prestigio en Materias</p>
+                </>
+              ) : (
+                <p className="text-text-main text-sm">
+                  El Oráculo no ha detectado suficientes conexiones lógicas en tu Grimorio para forjar una especialización. Sigue estudiando los fundamentos.
+                </p>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-brand-border bg-white/5 flex justify-center">
+              <button 
+                onClick={() => setPrestigeResult(null)}
+                className="px-8 py-2 bg-white/10 hover:bg-white/20 text-white rounded font-bold transition-colors"
+              >
+                Comprendido
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

@@ -5,6 +5,9 @@ import React, { useState } from 'react';
 import { useSettings } from '../context/SettingsContext';
 import { useVault } from '../context/VaultContext';
 import { useAILogger } from '../hooks/useAILogger';
+import { fileParser } from '../services/fileParser';
+import { aiService } from '../services/aiService';
+import { useGameState } from '../context/GameStateContext';
 
 const LOCAL_MODELS = [
   { id: 'mixtral', name: 'Mixtral 8x7B', category: 'Gama Alta (PC)', ram: '16GB+ RAM', desc: 'Máximo rendimiento analítico.' },
@@ -15,7 +18,8 @@ const LOCAL_MODELS = [
 
 export const SettingsView: React.FC = () => {
   const { isLeftyMode, toggleLeftyMode, aiModels, addAIModel, removeAIModel, setDefaultAIModel } = useSettings();
-  const { documents, addDocument, removeDocument } = useVault();
+  const { documents, addDocument, removeDocument, updateDocument } = useVault();
+  const { gameState, setGameState } = useGameState();
   const { logEvent } = useAILogger();
   const [newModel, setNewModel] = useState({ name: '', provider: 'Ollama', apiKey: '', baseUrl: '' });
   const [downloadProgress, setDownloadProgress] = useState<{ active: boolean, progress: number, modelId: string | null }>({ active: false, progress: 0, modelId: null });
@@ -23,10 +27,52 @@ export const SettingsView: React.FC = () => {
   const [fetchedModels, setFetchedModels] = useState<{id: string, name: string}[]>([]);
   const [modelSearchTerm, setModelSearchTerm] = useState("");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isProviderDropdownOpen, setIsProviderDropdownOpen] = useState(false);
   const [isFetchingModels, setIsFetchingModels] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  
+  // Grimorios State
+  const [showGrimorioForm, setShowGrimorioForm] = useState(false);
+  const [newGrimorioName, setNewGrimorioName] = useState("");
+  const [newGrimorioMainSubject, setNewGrimorioMainSubject] = useState("");
+  const [isGrimorioDropdownOpen, setIsGrimorioDropdownOpen] = useState(false);
+  const [newGrimorioSupport, setNewGrimorioSupport] = useState<string[]>([]);
+  
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleCreateGrimorio = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newGrimorioName && newGrimorioMainSubject) {
+      const newId = `grimorio-${Date.now()}`;
+      setGameState(prev => ({
+        ...prev,
+        grimorios: [
+          ...(prev.grimorios || []),
+          {
+            id: newId,
+            name: newGrimorioName,
+            icon: '📚',
+            mainSubjectId: newGrimorioMainSubject,
+            supportSubjectIds: newGrimorioSupport
+          }
+        ]
+      }));
+      setShowGrimorioForm(false);
+      setNewGrimorioName("");
+      setNewGrimorioMainSubject("");
+      setNewGrimorioSupport([]);
+      logEvent('GRIMORIO_CREATE', `Nuevo grimorio creado: ${newGrimorioName}`);
+    }
+  };
+
+  const handleRemoveGrimorio = (id: string) => {
+    setGameState(prev => ({
+      ...prev,
+      grimorios: (prev.grimorios || []).filter(g => g.id !== id),
+      activeGrimorioId: prev.activeGrimorioId === id ? undefined : prev.activeGrimorioId
+    }));
+  };
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +94,7 @@ export const SettingsView: React.FC = () => {
         setDownloadProgress({ active: false, progress: 100, modelId: null });
         
         // Add to models list
-        const isFirst = aiModels.length === 0;
+
         addAIModel({ name: modelId, provider: 'Ollama', apiKey: '', isDefault: true }); // By default, set the downloaded one as active
         setNewModel({ name: '', provider: 'Ollama', apiKey: '', baseUrl: '' });
         setShowAddForm(false);
@@ -58,27 +104,41 @@ export const SettingsView: React.FC = () => {
     }, 400);
   };
 
-  const handleFetchOpenRouterModels = async () => {
+  const handleFetchAPIModels = async () => {
     if (!newModel.apiKey) {
       alert("Necesitas ingresar una API Key válida primero.");
       return;
     }
     setIsFetchingModels(true);
     try {
-      const res = await fetch('https://openrouter.ai/api/v1/models', {
+      const url = newModel.provider === 'Gemini' 
+        ? 'https://generativelanguage.googleapis.com/v1beta/models'
+        : 'https://openrouter.ai/api/v1/models';
+
+      const res = await fetch(url, {
         headers: {
-          'Authorization': `Bearer ${newModel.apiKey}`
+          ...(newModel.provider === 'Gemini' 
+            ? { 'x-goog-api-key': newModel.apiKey } 
+            : { 'Authorization': `Bearer ${newModel.apiKey}` })
         }
       });
       const data = await res.json();
-      if (data.data && Array.isArray(data.data)) {
-        setFetchedModels(data.data.map((m: any) => ({ id: m.id, name: m.name })));
-        if (data.data.length > 0) {
-          setNewModel(prev => ({ ...prev, name: data.data[0].id }));
-        }
+      
+      let modelsList = [];
+      if (newModel.provider === 'Gemini' && data.models) {
+        modelsList = data.models.map((m: any) => ({ id: m.name.replace('models/', ''), name: m.displayName || m.name }));
+      } else if (data.data && Array.isArray(data.data)) {
+        modelsList = data.data.map((m: any) => ({ id: m.id, name: m.name }));
+      }
+
+      if (modelsList.length > 0) {
+        setFetchedModels(modelsList);
+        setNewModel(prev => ({ ...prev, name: modelsList[0].id }));
+      } else {
+        alert("No se encontraron modelos.");
       }
     } catch (e) {
-      alert("Error conectando con OpenRouter.");
+      alert("Error conectando con la API.");
     }
     setIsFetchingModels(false);
   };
@@ -113,21 +173,37 @@ export const SettingsView: React.FC = () => {
       logEvent('VAULT_INGEST', `Recibiendo documento: ${file.name}`);
       
       try {
-        const textContent = await file.text();
+        // 1. Extraer el texto (PDF o TXT/MD)
+        const textContent = await fileParser.extractText(file);
         
-        // Simular tiempo de validación IA (TICKET-4.2)
-        await new Promise(resolve => setTimeout(resolve, 1500));
+        // 2. Validar con el Oráculo Inquisidor (TICKET-12.4)
+        logEvent('VAULT_VALIDATION_START', `Validando y extrayendo contexto de: ${file.name}...`);
+        const validation = await aiService.validateKnowledgeDocument(textContent);
         
+        if (!validation.valid) {
+          logEvent('VAULT_VALIDATION_REJECTED', `Rechazado: ${file.name} - ${validation.reason}`);
+          alert(`El documento "${file.name}" fue rechazado por el Oráculo.\nMotivo: ${validation.reason}`);
+          continue; // Saltar al siguiente archivo
+        }
+
+        // 3. Generar embedding (TICKET-12.1)
+        logEvent('VAULT_EMBEDDING_START', `Generando vectores matemáticos para: ${file.name}...`);
+        const finalContent = validation.extractedContext || textContent;
+        const embedding = await aiService.generateEmbedding(finalContent);
+
+        // 4. Guardar el contexto limpio con su embedding
         addDocument({
           name: file.name,
           size: file.size,
           type: file.type || file.name.split('.').pop() || 'unknown',
-          content: textContent
+          content: finalContent,
+          embedding: embedding
         });
         
         logEvent('VAULT_VALIDATION_SUCCESS', `Documento ${file.name} integrado exitosamente en la bóveda.`);
-      } catch (error) {
-        logEvent('VAULT_VALIDATION_ERROR', `Fallo procesando documento ${file.name}`);
+      } catch (error: any) {
+        logEvent('VAULT_VALIDATION_ERROR', `Fallo procesando documento ${file.name}: ${error.message}`);
+        alert(`Fallo al procesar ${file.name}: ${error.message}`);
       }
     }
     setIsProcessing(false);
@@ -144,6 +220,25 @@ export const SettingsView: React.FC = () => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const handleGenerateMissingEmbeddings = async () => {
+    setIsProcessing(true);
+    for (const doc of documents) {
+      if (!doc.embedding || doc.embedding.length === 0) {
+        try {
+          logEvent('VAULT_EMBEDDING_START', `Generando vectores matemáticos faltantes para: ${doc.name}...`);
+          const embedding = await aiService.generateEmbedding(doc.content);
+          if (embedding && embedding.length > 0) {
+            await updateDocument(doc.id, { embedding });
+            logEvent('VAULT_VALIDATION_SUCCESS', `Vectores generados para ${doc.name}.`);
+          }
+        } catch (e) {
+          console.error(`Error generando embedding para ${doc.name}:`, e);
+        }
+      }
+    }
+    setIsProcessing(false);
   };
   return (
     <div className="flex flex-col gap-8 p-6 md:p-8 max-w-3xl mx-auto">
@@ -190,19 +285,43 @@ export const SettingsView: React.FC = () => {
         {showAddForm && (
           <form onSubmit={handleAdd} className="bg-white/5 p-4 rounded-xl mb-4 flex flex-col gap-3 border border-brand-border">
             
-            <select 
-              className="bg-brand-bg border border-brand-border p-2 rounded text-text-light outline-none focus:border-primary-glow focus:ring-1 focus:ring-primary-glow cursor-pointer appearance-none"
-              style={{ backgroundImage: `url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234ade80' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 0.5rem center', backgroundSize: '1em' }}
-              value={newModel.provider} 
-              onChange={e => {
-                setNewModel({...newModel, provider: e.target.value, name: ''});
-                setFetchedModels([]);
-              }}
-            >
-              <option value="Ollama" className="bg-[#0b1120] text-text-light py-2">Ollama (Local)</option>
-              <option value="OpenRouter" className="bg-[#0b1120] text-text-light py-2">OpenRouter / Compatible</option>
-              <option value="Custom" className="bg-[#0b1120] text-text-light py-2">Personalizado (OpenAI / OpenCode Zen)</option>
-            </select>
+            {/* Custom Provider Select Dropdown */}
+            <div className="relative w-full z-50">
+              <div 
+                onClick={() => setIsProviderDropdownOpen(!isProviderDropdownOpen)}
+                className="bg-brand-bg border border-brand-border p-2 rounded text-text-light outline-none cursor-pointer flex justify-between items-center"
+              >
+                <span>
+                  {newModel.provider === 'Ollama' ? 'Ollama (Local)' : 
+                   newModel.provider === 'OpenRouter' ? 'OpenRouter / Compatible' : 
+                   newModel.provider === 'Gemini' ? 'Google Gemini (REST)' : 
+                   'Personalizado (OpenAI / OpenCode Zen)'}
+                </span>
+                <span className="text-primary-glow">▼</span>
+              </div>
+              {isProviderDropdownOpen && (
+                <div className="absolute w-full mt-1 bg-[#1a1b26] border border-brand-border rounded-lg shadow-xl overflow-hidden z-[60]">
+                  {[
+                    { id: 'Ollama', label: 'Ollama (Local)' },
+                    { id: 'OpenRouter', label: 'OpenRouter / Compatible' },
+                    { id: 'Gemini', label: 'Google Gemini (REST)' },
+                    { id: 'Custom', label: 'Personalizado (OpenAI / OpenCode Zen)' }
+                  ].map(opt => (
+                    <div 
+                      key={opt.id}
+                      onClick={() => {
+                        setNewModel({...newModel, provider: opt.id, name: ''});
+                        setFetchedModels([]);
+                        setIsProviderDropdownOpen(false);
+                      }}
+                      className="p-3 hover:bg-white/10 cursor-pointer text-text-light border-b border-white/5 last:border-0"
+                    >
+                      {opt.label}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
             {newModel.provider === 'Custom' && (
               <>
@@ -226,24 +345,24 @@ export const SettingsView: React.FC = () => {
               </>
             )}
 
-            {newModel.provider === 'OpenRouter' && (
+            {(newModel.provider === 'OpenRouter' || newModel.provider === 'Gemini') && (
               <>
-                <div className="flex flex-col sm:flex-row gap-2 w-full">
+                <div className="flex flex-col sm:flex-row gap-2 w-full relative z-40">
                   <input 
-                    type="password" placeholder="Ingresa tu API Key de OpenRouter..." required
+                    type="password" placeholder="Ingresa tu API Key..." required
                     className="bg-brand-bg/50 border border-brand-border p-2 rounded text-text-light flex-1 w-full"
                     value={newModel.apiKey} onChange={e => setNewModel({...newModel, apiKey: e.target.value})}
                   />
-                  <button type="button" onClick={handleFetchOpenRouterModels} disabled={isFetchingModels || !newModel.apiKey} className="bg-primary-glow/20 text-primary-glow px-3 py-2 rounded text-sm hover:bg-primary-glow/30 disabled:opacity-50 whitespace-nowrap">
+                  <button type="button" onClick={handleFetchAPIModels} disabled={isFetchingModels || !newModel.apiKey} className="bg-primary-glow/20 text-primary-glow px-3 py-2 rounded text-sm hover:bg-primary-glow/30 disabled:opacity-50 whitespace-nowrap">
                     {isFetchingModels ? 'Cargando...' : 'Obtener Modelos'}
                   </button>
                 </div>
                 
                 {fetchedModels.length > 0 ? (
-                  <div className="relative w-full">
+                  <div className="relative w-full z-40">
                     <input 
                       type="text" 
-                      placeholder="Buscar modelo (ej. llama, gemma)..."
+                      placeholder="Buscar modelo..."
                       className="bg-brand-bg/50 border border-brand-border p-2 rounded text-text-light w-full"
                       value={modelSearchTerm}
                       onChange={e => {
@@ -275,7 +394,7 @@ export const SettingsView: React.FC = () => {
                   </div>
                 ) : (
                   <input 
-                    type="text" placeholder="ID del Modelo (ej. google/gemma-7b-it:free)" required
+                    type="text" placeholder={newModel.provider === 'Gemini' ? "ID del Modelo (ej. gemini-2.5-flash)" : "ID del Modelo (ej. google/gemma-7b-it:free)"} required
                     className="bg-brand-bg/50 border border-brand-border p-2 rounded text-text-light w-full"
                     value={newModel.name} onChange={e => setNewModel({...newModel, name: e.target.value})}
                   />
@@ -413,7 +532,18 @@ export const SettingsView: React.FC = () => {
         {/* Vault Document List (TICKET-4.3) */}
         {documents.length > 0 && (
           <div className="mt-6">
-            <h4 className="text-sm text-primary-dim uppercase tracking-wider mb-3">Documentos Inyectados</h4>
+            <div className="flex justify-between items-center mb-3">
+              <h4 className="text-sm text-primary-dim uppercase tracking-wider">Documentos Inyectados</h4>
+              {documents.some(d => !d.embedding || d.embedding.length === 0) && (
+                <button
+                  onClick={handleGenerateMissingEmbeddings}
+                  disabled={isProcessing}
+                  className="text-xs bg-cyan-600/30 text-cyan-300 hover:bg-cyan-500/50 px-3 py-1 rounded transition-colors"
+                >
+                  Generar Índices Faltantes
+                </button>
+              )}
+            </div>
             <div className="flex flex-col gap-2">
               {documents.map(doc => (
                 <div key={doc.id} className="flex items-center justify-between p-3 bg-white/5 rounded-lg border border-white/5">
@@ -440,6 +570,128 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
         )}
+      </div>
+
+      {/* TICKET-12.2: Grimorios (Colecciones Temáticas) */}
+      <div className="glass-panel p-6">
+        <h3 className="text-text-light text-lg mb-4 flex items-center justify-between">
+          <span className="flex items-center gap-2"><span>📚</span> Grimorios</span>
+          <button 
+            onClick={() => setShowGrimorioForm(!showGrimorioForm)}
+            className="text-sm bg-primary-glow/20 text-primary-glow px-3 py-1 rounded hover:bg-primary-glow/30 transition-colors"
+          >
+            {showGrimorioForm ? 'Cancelar' : '+ Nuevo Grimorio'}
+          </button>
+        </h3>
+        <p className="text-sm text-primary-dim mb-4">
+          Un Grimorio agrupa múltiples materias. El Oráculo utilizará el conocimiento cruzado para crear analogías y explicarte la materia principal usando conceptos de las materias de apoyo.
+        </p>
+
+        {showGrimorioForm && (
+          <form onSubmit={handleCreateGrimorio} className="bg-black/30 p-4 rounded-lg mb-6 border border-white/5 space-y-4">
+            <div>
+              <label className="block text-xs text-primary-dim uppercase tracking-wider mb-1">Nombre del Grimorio</label>
+              <input 
+                type="text" 
+                value={newGrimorioName} 
+                onChange={e => setNewGrimorioName(e.target.value)}
+                placeholder="Ej. Fullstack Mágico (Rust + SQL)"
+                className="w-full bg-black/50 border border-white/10 rounded px-3 py-2 text-text-main focus:border-primary-glow outline-none"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-primary-dim uppercase tracking-wider mb-1">Materia Principal (Foco)</label>
+              <div className="relative w-full z-40">
+                <div 
+                  onClick={() => setIsGrimorioDropdownOpen(!isGrimorioDropdownOpen)}
+                  className="w-full bg-black/50 border border-white/10 rounded px-3 py-2 text-text-main focus:border-primary-glow outline-none cursor-pointer flex justify-between items-center"
+                >
+                  <span className={newGrimorioMainSubject ? "text-text-main" : "text-text-main/50"}>
+                    {newGrimorioMainSubject || "Selecciona una materia..."}
+                  </span>
+                  <span className="text-primary-glow text-xs">▼</span>
+                </div>
+                {isGrimorioDropdownOpen && (
+                  <div className="absolute w-full mt-1 bg-[#1a1b26] border border-brand-border rounded-lg shadow-xl overflow-hidden z-[50]">
+                    <div 
+                      onClick={() => {
+                        setNewGrimorioMainSubject("");
+                        setIsGrimorioDropdownOpen(false);
+                      }}
+                      className="p-3 hover:bg-white/10 cursor-pointer text-text-light/50 border-b border-white/5"
+                    >
+                      Selecciona una materia...
+                    </div>
+                    {Object.keys(gameState.roadmaps).map(subjId => (
+                      <div 
+                        key={`main-${subjId}`}
+                        onClick={() => {
+                          setNewGrimorioMainSubject(subjId);
+                          setIsGrimorioDropdownOpen(false);
+                        }}
+                        className="p-3 hover:bg-white/10 cursor-pointer text-text-light border-b border-white/5 last:border-0"
+                      >
+                        {subjId}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs text-primary-dim uppercase tracking-wider mb-1">Materias de Apoyo (Para Analogías)</label>
+              <div className="grid grid-cols-2 gap-2 mt-2">
+                {Object.keys(gameState.roadmaps).filter(s => s !== newGrimorioMainSubject).map(subjId => (
+                  <label key={`support-${subjId}`} className="flex items-center gap-2 text-sm text-text-main cursor-pointer hover:text-primary-glow p-2 bg-white/5 rounded border border-white/5">
+                    <input 
+                      type="checkbox"
+                      checked={newGrimorioSupport.includes(subjId)}
+                      onChange={(e) => {
+                        if (e.target.checked) setNewGrimorioSupport(prev => [...prev, subjId]);
+                        else setNewGrimorioSupport(prev => prev.filter(id => id !== subjId));
+                      }}
+                      className="accent-primary-glow"
+                    />
+                    {subjId}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <button 
+              type="submit" 
+              className="w-full bg-primary-glow text-brand-bg py-2 rounded-lg font-bold hover:opacity-90 transition-opacity"
+            >
+              Forjar Grimorio
+            </button>
+          </form>
+        )}
+
+        <div className="flex flex-col gap-3">
+          {(!gameState.grimorios || gameState.grimorios.length === 0) && (
+            <p className="text-center text-primary-dim py-4 text-sm">No has forjado ningún Grimorio aún.</p>
+          )}
+          {gameState.grimorios?.map(grimorio => (
+            <div key={grimorio.id} className="flex justify-between items-center p-4 bg-white/5 rounded-lg border border-white/5 relative overflow-hidden">
+              <div className="absolute top-0 left-0 w-1 h-full bg-primary-glow opacity-50" />
+              <div>
+                <h4 className="text-text-main font-bold flex items-center gap-2">
+                  <span className="text-xl">{grimorio.icon}</span> {grimorio.name}
+                </h4>
+                <p className="text-xs text-primary-dim mt-1">
+                  <span className="text-primary-glow">Foco:</span> {grimorio.mainSubjectId} <br/>
+                  <span className="opacity-70">Apoyo:</span> {grimorio.supportSubjectIds.join(', ')}
+                </p>
+              </div>
+              <button 
+                onClick={() => handleRemoveGrimorio(grimorio.id)}
+                className="text-xs text-accent-red hover:bg-accent-red/10 px-3 py-1.5 rounded transition-colors border border-accent-red/30"
+              >
+                Destruir
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* OPL Sync & Export */}

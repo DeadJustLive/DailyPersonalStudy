@@ -43,7 +43,7 @@ export const FloatingTools: React.FC<FloatingToolsProps> = ({ isHidden = false }
         We place this at bottom-24 (index 1 vertically) so it sits right above it.
       */}
       <div 
-        className={`fixed bottom-24 ${horizontalPosClass} z-40 flex flex-col ${isLeftyMode ? 'items-start' : 'items-end'} gap-3 transition-all duration-300 pointer-events-none ${
+        className={`fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] ${horizontalPosClass} z-40 flex flex-col ${isLeftyMode ? 'items-start' : 'items-end'} gap-3 transition-all duration-300 pointer-events-none ${
           isHidden ? 'opacity-0 scale-75 translate-y-10' : 'opacity-100 scale-100 translate-y-0'
         }`}
       >
