@@ -1,0 +1,86 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap');
+
+@import "tailwindcss";
+
+@theme {
+  --color-brand-bg: #0b0c10;
+  --color-brand-surface: rgba(31, 40, 51, 0.6);
+  --color-brand-border: rgba(69, 162, 158, 0.2);
+  --color-primary-glow: #66fcf1;
+  --color-primary-dim: #45a29e;
+  --color-text-main: #c5c6c7;
+  --color-text-light: #ffffff;
+  --color-accent-gold: #ffd700;
+  --color-accent-green: #4ade80;
+  --color-accent-red: #f87171;
+  
+  --font-main: "Outfit", sans-serif;
+  --font-mono: "Fira Code", monospace;
+}
+
+@layer base {
+  body {
+    @apply bg-brand-bg text-text-main font-main min-h-screen overflow-x-hidden;
+    background-image: 
+      radial-gradient(circle at 15% 50%, rgba(69, 162, 158, 0.08) 0%, transparent 50%),
+      radial-gradient(circle at 85% 30%, rgba(102, 252, 241, 0.05) 0%, transparent 50%);
+  }
+
+  h1, h2, h3, h4 {
+    @apply text-text-light font-semibold tracking-wide;
+  }
+}
+
+@layer components {
+  .glass-panel {
+    @apply bg-brand-surface backdrop-blur-md border border-brand-border rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.37)] transition-all duration-300;
+  }
+  
+  .glass-panel:hover {
+    @apply border-primary-glow/40 shadow-[0_8px_32px_rgba(102,252,241,0.1)];
+  }
+
+  .text-gradient {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-text-light to-primary-glow;
+  }
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(11, 12, 16, 0.5);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-primary-dim);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-primary-glow);
+}
+
+/* Animations */
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 10px rgba(102, 252, 241, 0.2); }
+  100% { box-shadow: 0 0 25px rgba(102, 252, 241, 0.6); }
+}
+.animate-pulse-ring {
+  animation: pulse-ring 3s infinite alternate;
+}
+
+@keyframes shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+.animate-shimmer {
+  animation: shimmer 2s infinite;
+}
+
+@keyframes waiting-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+.animate-waiting {
+  animation: waiting-blink 1s infinite;
+}

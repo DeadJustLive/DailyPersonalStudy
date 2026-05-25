@@ -1,0 +1,20 @@
+
+🎓  TUTORIAL OPL — Recorrido guiado
+En 7 minutos aprenderás los fundamentos de OPL.
+Presiona Enter/Espacio para continuar en cada paso.
+
+
+╔══════════════════════════════════════════════════════╗
+║   Paso 1: ¿Qué es OPL?                               ║
+╚══════════════════════════════════════════════════════╝
+
+OPL (openPrompt-Lang) es un Context Engine que:
+
+  📚  Organiza tu conocimiento en una enciclopedia viva
+  🧭  La IA navega el conocimiento en vez de buscarlo desde cero
+  🎯  Reduce el consumo de tokens hasta un 80%
+  📝  Documenta decisiones, errores y aprendizajes automáticamente
+
+💡 OPL no es un chatbot. Es un sistema de conocimiento guiado para IA.
+
+? [Enter para continuar] () [28D[28C

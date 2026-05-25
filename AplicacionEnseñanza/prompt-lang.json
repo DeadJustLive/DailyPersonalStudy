@@ -1,0 +1,65 @@
+{
+  "name": "aplicacionense-anza",
+  "version": "1.0.0",
+  "stack": [
+    "react",
+    "typescript",
+    "vite",
+    "tailwindcss"
+  ],
+  "profile": "senior",
+  "pipeline": {
+    "pre-commit": [
+      "lint",
+      "typecheck"
+    ],
+    "scripts": {}
+  },
+  "annotations": {
+    "enabled": true,
+    "strict": true
+  },
+  "components": {
+    "source": "src",
+    "library": ""
+  },
+  "docs": {
+    "commits": true,
+    "logs": true,
+    "backlog": true
+  },
+  "extractor": {
+    "ignore": [
+      ".env",
+      "*.local",
+      "dist",
+      "node_modules"
+    ],
+    "output": "contexto.md"
+  },
+  "oplVersion": "1.2.7",
+  "project": "AplicacionEnsenanza",
+  "domain": "frontend",
+  "description": "Plataforma web gamificada para el estudio universitario",
+  "openprompt": {
+    "version": "1.2.7",
+    "strict_mode": true
+  },
+  "workflow": {
+    "strictMode": true,
+    "domain": "programming"
+  },
+  "domains": {
+    "active": [
+      "programming"
+    ],
+    "available": [
+      "programming",
+      "reports",
+      "business",
+      "legal",
+      "product",
+      "technical-writing"
+    ]
+  }
+}
